@@ -19,7 +19,7 @@ TerminalProcessList := [
 ; --- Obsidian vault ---
 ObsidianVaultRoot      := "N:\Dropbox\03_Obsidian\00_main"
 DailyJournalsFolder    := "05 Journal\Daily Journals"
-DailyNoteDateFormat    := "yy-MM-dd"
+DailyNoteDateFormat    := "yyyy-MM-dd"
 DailyNoteExtension     := ".md"
 
 ; --- Capture timing (milliseconds) ---
