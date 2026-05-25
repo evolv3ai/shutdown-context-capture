@@ -24,6 +24,7 @@ DailyNoteExtension     := ".md"
 
 ; --- Capture timing (milliseconds) ---
 CaptureDelayMs         := 300   ; delay after focusing a window before keystrokes
+CapturePostSelectDelayMs := 200 ; delay after Ctrl+A (select all) before Ctrl+C
 CapturePostCopyDelayMs := 200   ; delay after Ctrl+C before reading clipboard
 CaptureRetryCount      := 2     ; retries if clipboard is empty after copy
 
@@ -103,6 +104,44 @@ EnumTerminalWindows()
         }
     }
     return windows
+}
+
+; ============================================================================
+; TERMINAL TEXT CAPTURE
+; ============================================================================
+
+; Capture text from a terminal window by its HWND.
+; Activates the window, simulates Ctrl+A (select all) then Ctrl+C (copy),
+; reads the clipboard, and retries up to CaptureRetryCount times if the
+; clipboard is empty.  The caller's clipboard is saved and restored.
+; Parameters:
+;     hwnd — window handle of the target terminal window
+; Returns:
+;     Captured text string, or empty string on failure after all retries.
+CaptureTerminalText(hwnd)
+{
+    savedClipboard := SaveClipboard()
+
+    WinActivate(hwnd)
+    WinWaitActive(hwnd)
+    Sleep(CaptureDelayMs)
+
+    text := ""
+    maxAttempts := CaptureRetryCount + 1  ; initial + retries
+    loop maxAttempts
+    {
+        Send("^a")
+        Sleep(CapturePostSelectDelayMs)
+        Send("^c")
+        Sleep(CapturePostCopyDelayMs)
+
+        text := A_Clipboard
+        if (text != "")
+            break
+    }
+
+    RestoreClipboard(savedClipboard)
+    return text
 }
 
 ; ============================================================================
