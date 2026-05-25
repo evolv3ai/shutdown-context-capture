@@ -46,6 +46,11 @@ MaxCaptureLength       := 8000
 CloseOnNo              := true  ; whether "No" in prompt closes the source
 ChromeTabOnly          := true  ; "Yes"/"No" for Chrome closes tab (not window)
 
+; --- Debug / dry-run ---
+DryRunMode             := false                    ; skip close/skip write when true
+ErrorLogEnabled        := true                     ; enable structured error logging
+ErrorLogPath           := EnvGet("LOCALAPPDATA") . "\shutdown-context-capture\error.log"
+
 ; ============================================================================
 ; HOTKEY REGISTRATIONS
 ; ============================================================================
@@ -103,6 +108,34 @@ PromptUser(sourceTitle, bodyText := "Capture context from this source?")
 {
     result := MsgBox(bodyText, "Capture Source: " sourceTitle, "YNC")
     return result.Name
+}
+
+; ============================================================================
+; ERROR LOGGING
+; ============================================================================
+
+; Log a timestamped error message to the error log file.
+; Creates the log directory with DirCreate if it doesn't exist.
+; Writes a timestamped entry to ErrorLogPath with UTF-8-RAW encoding.
+; Only writes if ErrorLogEnabled is true. Silently handles errors.
+; Parameters:
+;     message — the error message string to log
+LogError(message)
+{
+    if !ErrorLogEnabled
+        return
+
+    ; Ensure log directory exists
+    SplitPath(ErrorLogPath, , &logDir)
+    if !DirExist(logDir)
+        DirCreate(logDir)
+
+    ; Build timestamped entry
+    timestamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    entry := "[" . timestamp . "] " . message . "`n"
+
+    ; Append to log file
+    FileAppend(entry, ErrorLogPath, "UTF-8-RAW")
 }
 
 ; ============================================================================
@@ -216,6 +249,9 @@ CaptureChromeTabUrl()
     Sleep(CapturePostCopyDelayMs)
 
     url := A_Clipboard
+
+    if (url = "")
+        LogError("CaptureChromeTabUrl: empty URL captured from active Chrome tab")
 
     Send("{Escape}")
     Sleep(CaptureDelayMs)
@@ -569,6 +605,7 @@ captureActiveWindow()
         capturedText := CaptureTerminalText(activeHwnd)
         if (capturedText = "")
         {
+            LogError("captureActiveWindow [terminal]: empty capture from '" activeTitle "' (" activeProc ")")
             MsgBox("No text could be captured from:`n" activeTitle, "Capture Failed", "Icon!")
             return
         }
@@ -600,6 +637,7 @@ captureActiveWindow()
 
         if (capturedText = "")
         {
+            LogError("captureActiveWindow [VSCode]: empty capture from '" activeTitle "' (" activeProc ")")
             MsgBox("No text could be captured from:`n" activeTitle, "Capture Failed", "Icon!")
             return
         }
@@ -629,6 +667,7 @@ captureActiveWindow()
         tabs := EnumChromeTabs(activeHwnd)
         if (tabs.Length = 0)
         {
+            LogError("captureActiveWindow [Chrome]: no tabs enumerated from '" activeTitle "'")
             MsgBox("No Chrome tabs could be enumerated.", "Capture Failed", "Icon!")
             return
         }
@@ -680,6 +719,7 @@ captureActiveWindow()
         return
     }
 
+    LogError("captureActiveWindow: unsupported source '" activeProc "' from window '" activeTitle "'")
     MsgBox("Unsupported source: " activeProc "`n`nSupported sources: terminals, VS Code, and Chrome.", "Capture Source", "Icon!")
 }
 
@@ -699,6 +739,7 @@ sweepAllSources()
 
     if (windows.Length = 0) and (chromeWindows.Length = 0)
     {
+        LogError("sweepAllSources: no terminal, VS Code, or Chrome windows found")
         MsgBox("No terminal, VS Code, or Chrome windows found.", "Sweep All Sources", "Icon!")
         return
     }
@@ -721,6 +762,7 @@ sweepAllSources()
 
         if (capturedText = "")
         {
+            LogError("sweepAllSources: empty capture from '" win.windowTitle "' (" win.processName ")")
             MsgBox("No text could be captured from:`n" win.windowTitle, "Capture Failed", "Icon!")
             continue
         }
