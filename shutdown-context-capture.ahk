@@ -875,16 +875,47 @@ AppendToDailyNote(sourceType, sourceTitle, capturedText, url := "")
 }
 
 ; ============================================================================
+; OBSIDIAN DAILY NOTE OPEN
+; ============================================================================
+
+; Build and dispatch an obsidian:// URI to open today's daily note.
+; Computes the daily note path, derives the vault-relative file path,
+; URL-encodes spaces as %20 (AHK has no built-in UrlEncode), builds the
+; obsidian:// URI, and dispatches it via Run(). If Run() fails (Obsidian
+; not installed or not registered as URI handler), falls back to a ToolTip
+; showing the file path.
+OpenDailyNoteInObsidian()
+{
+    notePath := GetDailyNotePath()
+
+    ; Derive vault-relative path by stripping vault root and leading backslash
+    relativePath := SubStr(notePath, StrLen(ObsidianVaultRoot) + 2)
+
+    ; Convert backslashes to forward slashes for Obsidian URI
+    relativePath := StrReplace(relativePath, "\", "/")
+
+    ; URL-encode spaces (AHK has no built-in UrlEncode)
+    relativePath := StrReplace(relativePath, " ", "%20")
+
+    ; Build the obsidian:// URI and dispatch
+    try
+    {
+        Run("obsidian://open?vault=" . ObsidianVaultName . "&file=" . relativePath)
+    }
+    catch
+    {
+        ToolTip("Obsidian not found. Daily note path:`n" . notePath, 0, 0)
+        SetTimer () => ToolTip(), -5000
+    }
+}
+
+; ============================================================================
 ; HOTKEY HANDLERS
 ; ============================================================================
 
-; Open (or create) today's Obsidian daily note.
-; Generates the path via GetDailyNotePath() and opens it in the default editor.
-; For S01, the path is generated and displayed via ToolTip;
-; full open-with-Obsidian logic is deferred to S04.
+; Open (or create) today's Obsidian daily note in Obsidian via obsidian://
+; URI scheme, or falls back to a ToolTip if Obsidian is not installed.
 openDailyNote()
 {
-    notePath := GetDailyNotePath()
-    ToolTip("Daily note path:`n" notePath, 0, 0)
-    SetTimer () => ToolTip(), -5000
+    OpenDailyNoteInObsidian()
 }
