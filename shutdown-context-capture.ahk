@@ -77,6 +77,23 @@ RestoreClipboard(savedClipboard)
 }
 
 ; ============================================================================
+; USER PROMPT
+; ============================================================================
+
+; Display a Yes/No/Cancel prompt for the given source title.
+; Shows a MsgBox with "YNC" option buttons, titled "Capture Source: <title>".
+; Returns the MsgBox result string: "Yes", "No", or "Cancel".
+; Parameters:
+;     sourceTitle — the name/identifier of the source being captured
+; Returns:
+;     One of "Yes", "No", or "Cancel" as a string.
+PromptUser(sourceTitle)
+{
+    result := MsgBox("Capture context from this source?", "Capture Source: " sourceTitle, "YNC")
+    return result
+}
+
+; ============================================================================
 ; TERMINAL WINDOW ENUMERATION
 ; ============================================================================
 
