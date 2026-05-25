@@ -193,6 +193,105 @@ EnumChromeWindows()
     return windows
 }
 
+; ============================================================================
+; CHROME TAB ENUMERATION AND CAPTURE
+; ============================================================================
+
+; Capture the URL from the current Chrome tab's omnibox.
+; Uses Ctrl+L to focus the omnibox, Ctrl+C to copy the URL, then Escape to
+; close the omnibox. Follows the clipboard save/restore pattern from S01.
+; Parameters:
+;     (none — operates on the currently active Chrome window)
+; Returns:
+;     The URL string from the omnibox.
+CaptureChromeTabUrl()
+{
+    savedClipboard := SaveClipboard()
+
+    Send("^l")
+    Sleep(CaptureDelayMs)
+    Send("^c")
+    Sleep(CapturePostCopyDelayMs)
+
+    url := A_Clipboard
+
+    Send("{Escape}")
+    Sleep(CaptureDelayMs)
+
+    RestoreClipboard(savedClipboard)
+    return url
+}
+
+; Best-effort capture of selected text from the current Chrome tab.
+; After URL capture + Escape, sends Ctrl+C and checks whether the clipboard
+; contains genuinely selected text (not the saved clipboard or the URL).
+; Parameters:
+;     url — the URL of the current tab (used to filter out omnibox recapture)
+; Returns:
+;     Selected text string, or empty string if no selection was detected.
+CaptureChromeSelectedText(url)
+{
+    savedClipboard := SaveClipboard()
+
+    Send("^c")
+    Sleep(CapturePostCopyDelayMs)
+
+    selectedText := A_Clipboard
+
+    ; Only use the text if it differs from both the saved clipboard and URL
+    if (selectedText = savedClipboard) or (selectedText = url)
+        selectedText := ""
+
+    RestoreClipboard(savedClipboard)
+    return selectedText
+}
+
+; Enumerate all tabs in a Chrome browser window by cycling through them.
+; Chrome's multi-process architecture means each tab may be in a separate
+; process, so WinGetList returns windows (not tabs). This function uses
+; Ctrl+Tab cycling with title+URL tracking to enumerate all open tabs.
+; Parameters:
+;     hwnd — window handle of the target Chrome window
+; Returns:
+;     Array of objects with {title, url} for each tab found.
+EnumChromeTabs(hwnd)
+{
+    ; Activate the target window
+    WinActivate(hwnd)
+    WinWaitActive(hwnd)
+    Sleep(CaptureDelayMs)
+
+    tabs := []
+    seen := Map()
+
+    loop
+    {
+        currentTitle := WinGetTitle(hwnd)
+        url := CaptureChromeTabUrl()
+
+        ; Use title+URL pair to detect duplicates (handles duplicate titles)
+        tabKey := currentTitle . "|||" . url
+
+        ; If we've seen this title+URL pair before, we've completed a full cycle
+        if seen.Has(tabKey)
+            break
+
+        seen[tabKey] := true
+        tabs.Push({title: currentTitle, url: url})
+
+        ; Cycle to the next tab
+        Send("^{Tab}")
+        Sleep(CaptureDelayMs)
+
+        ; If title didn't change after Ctrl+Tab, this is a single-tab window
+        newTitle := WinGetTitle(hwnd)
+        if (newTitle = currentTitle)
+            break
+    }
+
+    return tabs
+}
+
 ; Parse a VS Code window title into workspace name and optional active editor.
 ; VS Code window titles follow the format:
 ;   "[filename - ]workspace - Visual Studio Code"
