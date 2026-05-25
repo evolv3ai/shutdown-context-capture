@@ -76,6 +76,36 @@ RestoreClipboard(savedClipboard)
 }
 
 ; ============================================================================
+; TERMINAL WINDOW ENUMERATION
+; ============================================================================
+
+; Enumerate all open terminal windows across the configured process types.
+; Iterates TerminalProcessList, collects matching HWNDs via WinGetList,
+; filters out windows with empty titles, and returns an array of objects
+; with hwnd, processName, and windowTitle for each valid window.
+EnumTerminalWindows()
+{
+    windows := []
+    for processName in TerminalProcessList
+    {
+        hwnds := WinGetList("ahk_exe " processName)
+        for hwnd in hwnds
+        {
+            title := WinGetTitle(hwnd)
+            if (title != "")
+            {
+                windows.Push({
+                    hwnd: hwnd,
+                    processName: processName,
+                    windowTitle: title
+                })
+            }
+        }
+    }
+    return windows
+}
+
+; ============================================================================
 ; STUB HANDLERS — Implemented in subsequent tasks
 ; ============================================================================
 
