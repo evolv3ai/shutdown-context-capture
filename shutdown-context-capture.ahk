@@ -16,6 +16,11 @@ TerminalProcessList := [
     "cmd.exe"
 ]
 
+; --- VS Code processes to enumerate for capture ---
+VSCodeProcessList := [
+    "Code.exe"
+]
+
 ; --- Obsidian vault ---
 ObsidianVaultRoot      := "N:\Dropbox\03_Obsidian\00_main"
 DailyJournalsFolder    := "05 Journal\Daily Journals"
@@ -124,6 +129,60 @@ EnumTerminalWindows()
 }
 
 ; ============================================================================
+; VS CODE WINDOW ENUMERATION
+; ============================================================================
+
+; Enumerate all open VS Code windows across the configured process types.
+; Iterates VSCodeProcessList, collects matching HWNDs via WinGetList,
+; filters out windows with empty titles, and returns an array of objects
+; with hwnd, processName, and windowTitle for each valid window.
+EnumVSCodeWindows()
+{
+    windows := []
+    for processName in VSCodeProcessList
+    {
+        hwnds := WinGetList("ahk_exe " processName)
+        for hwnd in hwnds
+        {
+            title := WinGetTitle(hwnd)
+            if (title != "")
+            {
+                windows.Push({
+                    hwnd: hwnd,
+                    processName: processName,
+                    windowTitle: title
+                })
+            }
+        }
+    }
+    return windows
+}
+
+; Parse a VS Code window title into workspace name and optional active editor.
+; VS Code window titles follow the format:
+;   "[filename - ]workspace - Visual Studio Code"
+; Strips the " - Visual Studio Code" suffix, then splits on " - ".
+; If there are two parts, the first is the active editor filename and the
+; second is the workspace name. If there is one part, it is the workspace.
+; Parameters:
+;     title — the window title string from WinGetTitle
+; Returns:
+;     An object with {workspace, activeEditor}. activeEditor is empty string
+;     if no editor filename prefix is present.
+GetVSCodeWorkspace(title)
+{
+    suffix := " - Visual Studio Code"
+    if (SubStr(title, -StrLen(suffix) + 1) = suffix)
+        title := SubStr(title, 1, StrLen(title) - StrLen(suffix))
+
+    parts := StrSplit(title, " - ")
+    if (parts.Length = 1)
+        return {workspace: parts[1], activeEditor: ""}
+    else
+        return {workspace: parts[parts.Length], activeEditor: parts[1]}
+}
+
+; ============================================================================
 ; TERMINAL TEXT CAPTURE
 ; ============================================================================
 
@@ -175,6 +234,21 @@ IsSupportedTerminal(procName)
     for terminal in TerminalProcessList
     {
         if (procName = terminal)
+            return true
+    }
+    return false
+}
+
+; Helper: check if a process name is in the recognized VS Code list.
+; Parameters:
+;     procName — process name string (e.g. "Code.exe")
+; Returns:
+;     true if procName is found in VSCodeProcessList, false otherwise.
+IsSupportedVSCode(procName)
+{
+    for proc in VSCodeProcessList
+    {
+        if (procName = proc)
             return true
     }
     return false
