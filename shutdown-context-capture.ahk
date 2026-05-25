@@ -243,18 +243,26 @@ CaptureChromeTabUrl()
 {
     savedClipboard := SaveClipboard()
 
-    Send("^l")
-    Sleep(CaptureDelayMs)
-    Send("^c")
-    Sleep(CapturePostCopyDelayMs)
+    try
+    {
+        Send("^l")
+        Sleep(CaptureDelayMs)
+        Send("^c")
+        Sleep(CapturePostCopyDelayMs)
 
-    url := A_Clipboard
+        url := A_Clipboard
 
-    if (url = "")
-        LogError("CaptureChromeTabUrl: empty URL captured from active Chrome tab")
+        if (url = "")
+            LogError("CaptureChromeTabUrl: empty URL captured from active Chrome tab")
 
-    Send("{Escape}")
-    Sleep(CaptureDelayMs)
+        Send("{Escape}")
+        Sleep(CaptureDelayMs)
+    }
+    catch Error as err
+    {
+        LogError("CaptureChromeTabUrl: keystroke simulation failed — " . err.Message)
+        url := ""
+    }
 
     RestoreClipboard(savedClipboard)
     return url
@@ -304,27 +312,35 @@ EnumChromeTabs(hwnd)
 
     loop
     {
-        currentTitle := WinGetTitle(hwnd)
-        url := CaptureChromeTabUrl()
+        try
+        {
+            currentTitle := WinGetTitle(hwnd)
+            url := CaptureChromeTabUrl()
 
-        ; Use title+URL pair to detect duplicates (handles duplicate titles)
-        tabKey := currentTitle . "|||" . url
+            ; Use title+URL pair to detect duplicates (handles duplicate titles)
+            tabKey := currentTitle . "|||" . url
 
-        ; If we've seen this title+URL pair before, we've completed a full cycle
-        if seen.Has(tabKey)
+            ; If we've seen this title+URL pair before, we've completed a full cycle
+            if seen.Has(tabKey)
+                break
+
+            seen[tabKey] := true
+            tabs.Push({title: currentTitle, url: url})
+
+            ; Cycle to the next tab
+            Send("^{Tab}")
+            Sleep(CaptureDelayMs)
+
+            ; If title didn't change after Ctrl+Tab, this is a single-tab window
+            newTitle := WinGetTitle(hwnd)
+            if (newTitle = currentTitle)
+                break
+        }
+        catch Error as err
+        {
+            LogError("EnumChromeTabs: tab cycling failed — " . err.Message)
             break
-
-        seen[tabKey] := true
-        tabs.Push({title: currentTitle, url: url})
-
-        ; Cycle to the next tab
-        Send("^{Tab}")
-        Sleep(CaptureDelayMs)
-
-        ; If title didn't change after Ctrl+Tab, this is a single-tab window
-        newTitle := WinGetTitle(hwnd)
-        if (newTitle = currentTitle)
-            break
+        }
     }
 
     return tabs
@@ -373,36 +389,20 @@ CaptureVSCodeTerminalText(hwnd)
 {
     savedClipboard := SaveClipboard()
 
-    WinActivate(hwnd)
-    WinWaitActive(hwnd)
-    Sleep(CaptureDelayMs)
-
-    ; Focus the terminal panel (Ctrl+` via vkC0 per D004)
-    Send("^{vkC0}")
-    Sleep(CaptureDelayMs)
-
-    ; First attempt: select-all and copy
-    text := ""
-    maxAttempts := CaptureRetryCount + 1
-    loop maxAttempts
+    try
     {
-        Send("^a")
-        Sleep(CapturePostSelectDelayMs)
-        Send("^c")
-        Sleep(CapturePostCopyDelayMs)
+        WinActivate(hwnd)
+        WinWaitActive(hwnd)
+        Sleep(CaptureDelayMs)
 
-        text := A_Clipboard
-        if (text != "")
-            break
-    }
-
-    ; Second attempt: terminal may have been toggled closed, try again
-    if (text = "")
-    {
+        ; Focus the terminal panel (Ctrl+` via vkC0 per D004)
         Send("^{vkC0}")
         Sleep(CaptureDelayMs)
 
-        loop CaptureRetryCount + 1
+        ; First attempt: select-all and copy
+        text := ""
+        maxAttempts := CaptureRetryCount + 1
+        loop maxAttempts
         {
             Send("^a")
             Sleep(CapturePostSelectDelayMs)
@@ -413,6 +413,30 @@ CaptureVSCodeTerminalText(hwnd)
             if (text != "")
                 break
         }
+
+        ; Second attempt: terminal may have been toggled closed, try again
+        if (text = "")
+        {
+            Send("^{vkC0}")
+            Sleep(CaptureDelayMs)
+
+            loop CaptureRetryCount + 1
+            {
+                Send("^a")
+                Sleep(CapturePostSelectDelayMs)
+                Send("^c")
+                Sleep(CapturePostCopyDelayMs)
+
+                text := A_Clipboard
+                if (text != "")
+                    break
+            }
+        }
+    }
+    catch Error as err
+    {
+        LogError("CaptureVSCodeTerminalText: keystroke simulation failed for hwnd=" . hwnd . " — " . err.Message)
+        text := ""
     }
 
     RestoreClipboard(savedClipboard)
@@ -435,10 +459,17 @@ CaptureVSCodeEditorText(hwnd)
     WinWaitActive(hwnd)
     Sleep(CaptureDelayMs)
 
-    Send("^a")
-    Sleep(CapturePostSelectDelayMs)
-    Send("^c")
-    Sleep(CapturePostCopyDelayMs)
+    try
+    {
+        Send("^a")
+        Sleep(CapturePostSelectDelayMs)
+        Send("^c")
+        Sleep(CapturePostCopyDelayMs)
+    }
+    catch Error as err
+    {
+        LogError("CaptureVSCodeEditorText: keystroke simulation failed for hwnd=" . hwnd . " — " . err.Message)
+    }
 
     text := A_Clipboard
     RestoreClipboard(savedClipboard)
@@ -467,16 +498,24 @@ CaptureTerminalText(hwnd)
 
     text := ""
     maxAttempts := CaptureRetryCount + 1  ; initial + retries
-    loop maxAttempts
+    try
     {
-        Send("^a")
-        Sleep(CapturePostSelectDelayMs)
-        Send("^c")
-        Sleep(CapturePostCopyDelayMs)
+        loop maxAttempts
+        {
+            Send("^a")
+            Sleep(CapturePostSelectDelayMs)
+            Send("^c")
+            Sleep(CapturePostCopyDelayMs)
 
-        text := A_Clipboard
-        if (text != "")
-            break
+            text := A_Clipboard
+            if (text != "")
+                break
+        }
+    }
+    catch Error as err
+    {
+        LogError("CaptureTerminalText: keystroke simulation failed for hwnd=" . hwnd . " — " . err.Message)
+        text := ""
     }
 
     RestoreClipboard(savedClipboard)
@@ -546,7 +585,14 @@ SaveCaptureToFile(title, text)
         DirCreate(outDir)
     outFile := outDir . "\" . safeName . "_" . timestamp . ".txt"
 
-    FileAppend(text, outFile, "UTF-8")
+    try
+    {
+        FileAppend(text, outFile, "UTF-8")
+    }
+    catch Error as err
+    {
+        LogError("SaveCaptureToFile: failed to write to '" outFile "' — " . err.Message)
+    }
     return outFile
 }
 
@@ -919,7 +965,14 @@ AppendToDailyNote(sourceType, sourceTitle, capturedText, url := "")
     content .= displayText . "`n```" . "`n</details>"
 
     ; Append to daily note with UTF-8-RAW encoding (no BOM)
-    FileAppend(content, notePath, "UTF-8-RAW")
+    try
+    {
+        FileAppend(content, notePath, "UTF-8-RAW")
+    }
+    catch Error as err
+    {
+        LogError("AppendToDailyNote: failed to append to '" notePath "' — " . err.Message)
+    }
 }
 
 ; ============================================================================
@@ -963,6 +1016,10 @@ OpenDailyNoteInObsidian()
 
 ; Open (or create) today's Obsidian daily note in Obsidian via obsidian://
 ; URI scheme, or falls back to a ToolTip if Obsidian is not installed.
+openDailyNote()
+{
+    OpenDailyNoteInObsidian()
+}ToolTip if Obsidian is not installed.
 openDailyNote()
 {
     OpenDailyNoteInObsidian()
