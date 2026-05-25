@@ -662,15 +662,29 @@ captureActiveWindow()
         if (response = "No")
         {
             if (CloseOnNo)
-                WinClose(activeHwnd)
+            {
+                if !DryRunMode
+                    WinClose(activeHwnd)
+                else
+                    ToolTip("DRY RUN: Would close " . activeTitle, 0, 0)
+                SetTimer () => ToolTip(), -3000
+            }
             return
         }
 
         ; response = "Yes"
         outFile := SaveCaptureToFile(activeTitle, capturedText)
-        ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
-        SetTimer () => ToolTip(), -3000
-        AppendToDailyNote("Terminal", activeTitle, capturedText)
+        if DryRunMode
+        {
+            ToolTip("DRY RUN: Would append Terminal context to daily note", 0, 0)
+            SetTimer () => ToolTip(), -3000
+        }
+        else
+        {
+            ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
+            SetTimer () => ToolTip(), -3000
+            AppendToDailyNote("Terminal", activeTitle, capturedText)
+        }
         return
     }
 
@@ -696,15 +710,29 @@ captureActiveWindow()
         if (response = "No")
         {
             if (CloseOnNo)
-                WinClose(activeHwnd)
+            {
+                if !DryRunMode
+                    WinClose(activeHwnd)
+                else
+                    ToolTip("DRY RUN: Would close " . activeTitle, 0, 0)
+                SetTimer () => ToolTip(), -3000
+            }
             return
         }
 
         ; response = "Yes"
         outFile := SaveCaptureToFile(activeTitle, capturedText)
-        ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
-        SetTimer () => ToolTip(), -3000
-        AppendToDailyNote("VS Code", promptTitle, capturedText)
+        if DryRunMode
+        {
+            ToolTip("DRY RUN: Would append VS Code context to daily note", 0, 0)
+            SetTimer () => ToolTip(), -3000
+        }
+        else
+        {
+            ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
+            SetTimer () => ToolTip(), -3000
+            AppendToDailyNote("VS Code", promptTitle, capturedText)
+        }
         return
     }
 
@@ -734,9 +762,17 @@ captureActiveWindow()
             if (response = "Yes")
             {
                 outFile := SaveCaptureToFile(tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title)
-                ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
-                SetTimer () => ToolTip(), -3000
-                AppendToDailyNote("Chrome Tab", tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title, tab.url)
+                if DryRunMode
+                {
+                    ToolTip("DRY RUN: Would append Chrome Tab context to daily note", 0, 0)
+                    SetTimer () => ToolTip(), -3000
+                }
+                else
+                {
+                    ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
+                    SetTimer () => ToolTip(), -3000
+                    AppendToDailyNote("Chrome Tab", tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title, tab.url)
+                }
             }
 
             ; response = "No"
@@ -745,12 +781,22 @@ captureActiveWindow()
                 if ChromeTabOnly
                 {
                     ; Close current tab (we're on this tab after cycling from EnumChromeTabs)
-                    Send("^w")
-                    Sleep(CaptureDelayMs)
+                    if !DryRunMode
+                    {
+                        Send("^w")
+                        Sleep(CaptureDelayMs)
+                    }
+                    else
+                        ToolTip("DRY RUN: Would close Chrome tab " . tab.title, 0, 0)
+                    SetTimer () => ToolTip(), -3000
                 }
                 else
                 {
-                    WinClose(activeHwnd)
+                    if !DryRunMode
+                        WinClose(activeHwnd)
+                    else
+                        ToolTip("DRY RUN: Would close Chrome window " . activeTitle, 0, 0)
+                    SetTimer () => ToolTip(), -3000
                     return
                 }
             }
@@ -827,16 +873,30 @@ sweepAllSources()
         if (response = "No")
         {
             if (CloseOnNo)
-                WinClose(win.hwnd)
+            {
+                if !DryRunMode
+                    WinClose(win.hwnd)
+                else
+                    ToolTip("DRY RUN: Would close " . win.windowTitle, 0, 0)
+                SetTimer () => ToolTip(), -3000
+            }
             continue
         }
 
         ; response = "Yes"
         outFile := SaveCaptureToFile(win.windowTitle, capturedText)
-        ToolTip("Captured " . StrLen(capturedText) . " chars from " . win.windowTitle . " → " . outFile, 0, 0)
-        SetTimer () => ToolTip(), -3000
         sourceType := IsSupportedVSCode(win.processName) ? "VS Code" : "Terminal"
-        AppendToDailyNote(sourceType, promptTitle, capturedText)
+        if DryRunMode
+        {
+            ToolTip("DRY RUN: Would append " . sourceType . " context to daily note", 0, 0)
+            SetTimer () => ToolTip(), -3000
+        }
+        else
+        {
+            ToolTip("Captured " . StrLen(capturedText) . " chars from " . win.windowTitle . " → " . outFile, 0, 0)
+            SetTimer () => ToolTip(), -3000
+            AppendToDailyNote(sourceType, promptTitle, capturedText)
+        }
     }
 
     ; If terminal/VSCode sweep was cancelled, abort Chrome sweep too
@@ -865,9 +925,17 @@ sweepAllSources()
             if (response = "Yes")
             {
                 outFile := SaveCaptureToFile(tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title)
-                ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
-                SetTimer () => ToolTip(), -3000
-                AppendToDailyNote("Chrome Tab", tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title, tab.url)
+                if DryRunMode
+                {
+                    ToolTip("DRY RUN: Would append Chrome Tab context to daily note", 0, 0)
+                    SetTimer () => ToolTip(), -3000
+                }
+                else
+                {
+                    ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
+                    SetTimer () => ToolTip(), -3000
+                    AppendToDailyNote("Chrome Tab", tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title, tab.url)
+                }
             }
 
             ; response = "No" — skip this tab, no close during sweep (user may want other tabs)
