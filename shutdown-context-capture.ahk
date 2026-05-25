@@ -95,11 +95,12 @@ RestoreClipboard(savedClipboard)
 ; Returns the MsgBox result string: "Yes", "No", or "Cancel".
 ; Parameters:
 ;     sourceTitle — the name/identifier of the source being captured
+;     bodyText   — optional custom message body (default: "Capture context from this source?")
 ; Returns:
 ;     One of "Yes", "No", or "Cancel" as a string.
-PromptUser(sourceTitle)
+PromptUser(sourceTitle, bodyText := "Capture context from this source?")
 {
-    result := MsgBox("Capture context from this source?", "Capture Source: " sourceTitle, "YNC")
+    result := MsgBox(bodyText, "Capture Source: " sourceTitle, "YNC")
     return result.Name
 }
 
@@ -588,7 +589,62 @@ captureActiveWindow()
         return
     }
 
-    MsgBox("Unsupported source: " activeProc "`n`nSupported sources: terminals and VS Code windows.", "Capture Source", "Icon!")
+    if IsChromeBrowser(activeProc)
+    {
+        tabs := EnumChromeTabs(activeHwnd)
+        if (tabs.Length = 0)
+        {
+            MsgBox("No Chrome tabs could be enumerated.", "Capture Failed", "Icon!")
+            return
+        }
+
+        for i, tab in tabs
+        {
+            ; Build prompt title and body with URL
+            promptTitle  := "Chrome Tab: " . tab.title
+            promptBody   := "Capture Chrome tab?" . "`n`nTitle: " . tab.title . "`nURL: " . tab.url
+            response := PromptUser(promptTitle, promptBody)
+
+            if (response = "Cancel")
+            {
+                ; Leave all tabs open, return to original tab
+                return
+            }
+
+            if (response = "Yes")
+            {
+                outFile := SaveCaptureToFile(tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title)
+                ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
+                SetTimer () => ToolTip(), -3000
+            }
+
+            ; response = "No"
+            if (response = "No")
+            {
+                if ChromeTabOnly
+                {
+                    ; Close current tab (we're on this tab after cycling from EnumChromeTabs)
+                    Send("^w")
+                    Sleep(CaptureDelayMs)
+                }
+                else
+                {
+                    WinClose(activeHwnd)
+                    return
+                }
+            }
+
+            ; Navigate to next tab (skip if window was closed or this was the last tab)
+            if (i < tabs.Length) and WinExist(activeHwnd)
+            {
+                Send("^{Tab}")
+                Sleep(CaptureDelayMs)
+            }
+        }
+        return
+    }
+
+    MsgBox("Unsupported source: " activeProc "`n`nSupported sources: terminals, VS Code, and Chrome.", "Capture Source", "Icon!")
 }
 
 ; Sweep all recognized terminal windows, capturing each with user prompting.
@@ -603,9 +659,11 @@ sweepAllSources()
     for vscodeWin in windowsToPush
         windows.Push(vscodeWin)
 
-    if (windows.Length = 0)
+    chromeWindows := EnumChromeWindows()
+
+    if (windows.Length = 0) and (chromeWindows.Length = 0)
     {
-        MsgBox("No terminal or VS Code windows found.", "Sweep All Sources", "Icon!")
+        MsgBox("No terminal, VS Code, or Chrome windows found.", "Sweep All Sources", "Icon!")
         return
     }
 
@@ -653,6 +711,40 @@ sweepAllSources()
         outFile := SaveCaptureToFile(win.windowTitle, capturedText)
         ToolTip("Captured " . StrLen(capturedText) . " chars from " . win.windowTitle . " → " . outFile, 0, 0)
         SetTimer () => ToolTip(), -3000
+    }
+
+    ; If terminal/VSCode sweep was cancelled, abort Chrome sweep too
+    if (response = "Cancel")
+        return
+
+    ; --- Chrome window/tab sweep ---
+    for cw in chromeWindows
+    {
+        tabs := EnumChromeTabs(cw.hwnd)
+        if (tabs.Length = 0)
+            continue
+
+        for tab in tabs
+        {
+            promptTitle  := "Chrome Tab: " . tab.title
+            promptBody   := "Capture Chrome tab?" . "`n`nTitle: " . tab.title . "`nURL: " . tab.url
+            response := PromptUser(promptTitle, promptBody)
+
+            if (response = "Cancel")
+            {
+                ; Cancel breaks Chrome loop and aborts remaining sweep
+                return
+            }
+
+            if (response = "Yes")
+            {
+                outFile := SaveCaptureToFile(tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title)
+                ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
+                SetTimer () => ToolTip(), -3000
+            }
+
+            ; response = "No" — skip this tab, no close during sweep (user may want other tabs)
+        }
     }
 }
 
