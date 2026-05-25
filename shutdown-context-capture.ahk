@@ -380,34 +380,66 @@ captureActiveWindow()
     activeTitle := WinGetTitle(activeHwnd)
     activeProc  := WinGetProcessName(activeHwnd)
 
-    ; S01: only handle supported terminals. Browser/editor added in S03/S04.
-    if !IsSupportedTerminal(activeProc)
+    ; Check supported source types in order: terminal → VS Code → unsupported
+    if IsSupportedTerminal(activeProc)
     {
-        MsgBox("Unsupported source: " activeProc "`n`nOnly terminal windows are captured in this version.", "Capture Source", "Icon!")
+        capturedText := CaptureTerminalText(activeHwnd)
+        if (capturedText = "")
+        {
+            MsgBox("No text could be captured from:`n" activeTitle, "Capture Failed", "Icon!")
+            return
+        }
+
+        response := PromptUser(activeTitle . " (" . activeProc . ")")
+        if (response = "Cancel")
+            return
+        if (response = "No")
+        {
+            if (CloseOnNo)
+                WinClose(activeHwnd)
+            return
+        }
+
+        ; response = "Yes"
+        outFile := SaveCaptureToFile(activeTitle, capturedText)
+        ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
+        SetTimer () => ToolTip(), -3000
         return
     }
 
-    capturedText := CaptureTerminalText(activeHwnd)
-    if (capturedText = "")
+    if IsSupportedVSCode(activeProc)
     {
-        MsgBox("No text could be captured from:`n" activeTitle, "Capture Failed", "Icon!")
+        ws := GetVSCodeWorkspace(activeTitle)
+        capturedText := CaptureVSCodeTerminalText(activeHwnd)
+        if (capturedText = "")
+            capturedText := CaptureVSCodeEditorText(activeHwnd)
+
+        if (capturedText = "")
+        {
+            MsgBox("No text could be captured from:`n" activeTitle, "Capture Failed", "Icon!")
+            return
+        }
+
+        ; Use workspace name (not raw title) for the prompt
+        promptTitle := ws.activeEditor != "" ? ws.activeEditor . " — " . ws.workspace : ws.workspace
+        response := PromptUser(promptTitle . " (" . activeProc . ")")
+        if (response = "Cancel")
+            return
+        if (response = "No")
+        {
+            if (CloseOnNo)
+                WinClose(activeHwnd)
+            return
+        }
+
+        ; response = "Yes"
+        outFile := SaveCaptureToFile(activeTitle, capturedText)
+        ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
+        SetTimer () => ToolTip(), -3000
         return
     }
 
-    response := PromptUser(activeTitle . " (" . activeProc . ")")
-    if (response = "Cancel")
-        return
-    if (response = "No")
-    {
-        if (CloseOnNo)
-            WinClose(activeHwnd)
-        return
-    }
-
-    ; response = "Yes"
-    outFile := SaveCaptureToFile(activeTitle, capturedText)
-    ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
-    SetTimer () => ToolTip(), -3000
+    MsgBox("Unsupported source: " activeProc "`n`nSupported sources: terminals and VS Code windows.", "Capture Source", "Icon!")
 }
 
 ; Sweep all recognized terminal windows, capturing each with user prompting.
@@ -418,22 +450,47 @@ captureActiveWindow()
 sweepAllSources()
 {
     windows := EnumTerminalWindows()
+    windowsToPush := EnumVSCodeWindows()
+    for vscodeWin in windowsToPush
+        windows.Push(vscodeWin)
+
     if (windows.Length = 0)
     {
-        MsgBox("No terminal windows found.", "Sweep All Sources", "Icon!")
+        MsgBox("No terminal or VS Code windows found.", "Sweep All Sources", "Icon!")
         return
     }
 
     for win in windows
     {
-        capturedText := CaptureTerminalText(win.hwnd)
+        ; Dispatch by process type
+        if IsSupportedTerminal(win.processName)
+        {
+            capturedText := CaptureTerminalText(win.hwnd)
+        }
+        else if IsSupportedVSCode(win.processName)
+        {
+            capturedText := CaptureVSCodeTerminalText(win.hwnd)
+            if (capturedText = "")
+                capturedText := CaptureVSCodeEditorText(win.hwnd)
+        }
+        else
+            continue  ; should not happen given our window list
+
         if (capturedText = "")
         {
             MsgBox("No text could be captured from:`n" win.windowTitle, "Capture Failed", "Icon!")
             continue
         }
 
-        response := PromptUser(win.windowTitle . " (" . win.processName . ")")
+        ; Build prompt title
+        promptTitle := win.windowTitle
+        if IsSupportedVSCode(win.processName)
+        {
+            ws := GetVSCodeWorkspace(win.windowTitle)
+            promptTitle := ws.activeEditor != "" ? ws.activeEditor . " — " . ws.workspace : ws.workspace
+        }
+
+        response := PromptUser(promptTitle . " (" . win.processName . ")")
         if (response = "Cancel")
             break
         if (response = "No")
