@@ -183,6 +183,97 @@ GetVSCodeWorkspace(title)
 }
 
 ; ============================================================================
+; VS CODE TEXT CAPTURE
+; ============================================================================
+
+; Capture text from a VS Code integrated terminal window by its HWND.
+; Uses Ctrl+` (via vkC0 per D004 to avoid backtick escape issues) to focus
+; the terminal panel, then simulates Ctrl+A (select all) and Ctrl+C (copy).
+; Retries up to CaptureRetryCount times. If still empty after retries, sends
+; Ctrl+` again (terminal may have been toggled closed) and retries once more.
+; If the second attempt also fails, returns empty string to trigger editor
+; fallback in the handler.
+; Parameters:
+;     hwnd — window handle of the target VS Code window
+; Returns:
+;     Captured text string, or empty string on failure after all retries.
+CaptureVSCodeTerminalText(hwnd)
+{
+    savedClipboard := SaveClipboard()
+
+    WinActivate(hwnd)
+    WinWaitActive(hwnd)
+    Sleep(CaptureDelayMs)
+
+    ; Focus the terminal panel (Ctrl+` via vkC0 per D004)
+    Send("^{vkC0}")
+    Sleep(CaptureDelayMs)
+
+    ; First attempt: select-all and copy
+    text := ""
+    maxAttempts := CaptureRetryCount + 1
+    loop maxAttempts
+    {
+        Send("^a")
+        Sleep(CapturePostSelectDelayMs)
+        Send("^c")
+        Sleep(CapturePostCopyDelayMs)
+
+        text := A_Clipboard
+        if (text != "")
+            break
+    }
+
+    ; Second attempt: terminal may have been toggled closed, try again
+    if (text = "")
+    {
+        Send("^{vkC0}")
+        Sleep(CaptureDelayMs)
+
+        loop CaptureRetryCount + 1
+        {
+            Send("^a")
+            Sleep(CapturePostSelectDelayMs)
+            Send("^c")
+            Sleep(CapturePostCopyDelayMs)
+
+            text := A_Clipboard
+            if (text != "")
+                break
+        }
+    }
+
+    RestoreClipboard(savedClipboard)
+    return text
+}
+
+; Fallback: capture text from a VS Code editor window by its HWND.
+; Activates the window and simulates Ctrl+A (select all) then Ctrl+C (copy).
+; This captures whatever text is visible in the active editor, used when
+; terminal capture fails (e.g. no integrated terminal is open).
+; Parameters:
+;     hwnd — window handle of the target VS Code window
+; Returns:
+;     Captured text string, or empty string if the editor had no content.
+CaptureVSCodeEditorText(hwnd)
+{
+    savedClipboard := SaveClipboard()
+
+    WinActivate(hwnd)
+    WinWaitActive(hwnd)
+    Sleep(CaptureDelayMs)
+
+    Send("^a")
+    Sleep(CapturePostSelectDelayMs)
+    Send("^c")
+    Sleep(CapturePostCopyDelayMs)
+
+    text := A_Clipboard
+    RestoreClipboard(savedClipboard)
+    return text
+}
+
+; ============================================================================
 ; TERMINAL TEXT CAPTURE
 ; ============================================================================
 
