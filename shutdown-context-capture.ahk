@@ -587,6 +587,7 @@ captureActiveWindow()
         outFile := SaveCaptureToFile(activeTitle, capturedText)
         ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
         SetTimer () => ToolTip(), -3000
+        AppendToDailyNote("Terminal", activeTitle, capturedText)
         return
     }
 
@@ -619,6 +620,7 @@ captureActiveWindow()
         outFile := SaveCaptureToFile(activeTitle, capturedText)
         ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
         SetTimer () => ToolTip(), -3000
+        AppendToDailyNote("VS Code", promptTitle, capturedText)
         return
     }
 
@@ -649,6 +651,7 @@ captureActiveWindow()
                 outFile := SaveCaptureToFile(tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title)
                 ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
                 SetTimer () => ToolTip(), -3000
+                AppendToDailyNote("Chrome Tab", tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title, tab.url)
             }
 
             ; response = "No"
@@ -744,6 +747,8 @@ sweepAllSources()
         outFile := SaveCaptureToFile(win.windowTitle, capturedText)
         ToolTip("Captured " . StrLen(capturedText) . " chars from " . win.windowTitle . " → " . outFile, 0, 0)
         SetTimer () => ToolTip(), -3000
+        sourceType := IsSupportedVSCode(win.processName) ? "VS Code" : "Terminal"
+        AppendToDailyNote(sourceType, promptTitle, capturedText)
     }
 
     ; If terminal/VSCode sweep was cancelled, abort Chrome sweep too
@@ -774,6 +779,7 @@ sweepAllSources()
                 outFile := SaveCaptureToFile(tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title)
                 ToolTip("Captured Chrome tab: " . tab.title . " → " . outFile, 0, 0)
                 SetTimer () => ToolTip(), -3000
+                AppendToDailyNote("Chrome Tab", tab.title, "URL: " . tab.url . "`n`nTitle: " . tab.title, tab.url)
             }
 
             ; response = "No" — skip this tab, no close during sweep (user may want other tabs)
