@@ -90,7 +90,7 @@ RestoreClipboard(savedClipboard)
 PromptUser(sourceTitle)
 {
     result := MsgBox("Capture context from this source?", "Capture Source: " sourceTitle, "YNC")
-    return result
+    return result.Name
 }
 
 ; ============================================================================
@@ -162,23 +162,146 @@ CaptureTerminalText(hwnd)
 }
 
 ; ============================================================================
-; STUB HANDLERS — Implemented in subsequent tasks
+; HOTKEY HANDLERS
 ; ============================================================================
 
-; Capture and log the currently active terminal/editor/browser window.
-captureActiveWindow()
+; Helper: check if a process name is in the recognized terminal list.
+; Parameters:
+;     procName — process name string (e.g. "powershell.exe")
+; Returns:
+;     true if procName is found in TerminalProcessList, false otherwise.
+IsSupportedTerminal(procName)
 {
-    ; T05 will implement this.
+    for terminal in TerminalProcessList
+    {
+        if (procName = terminal)
+            return true
+    }
+    return false
 }
 
-; Sweep all recognized terminal windows, capture each, and prompt the user.
+; Helper: save captured text to a timestamped capture file.
+; The file is written to <ScriptDir>\captures\<safeTitle>_<timestamp>.txt.
+; Parameters:
+;     title — source window title (sanitized for use in a filename)
+;     text  — captured text content to save
+SaveCaptureToFile(title, text)
+{
+    timestamp := FormatTime(, "yyyy-MM-dd_HH-mm-ss")
+    safeName := RegExReplace(title, "[\\/:*?""<>|]", "_")
+    outDir := A_ScriptDir . "\captures"
+    if !DirExist(outDir)
+        DirCreate(outDir)
+    outFile := outDir . "\" . safeName . "_" . timestamp . ".txt"
+
+    FileAppend(text, outFile, "UTF-8")
+    return outFile
+}
+
+; Capture and save the currently active terminal window.
+; 1. Retrieves the active window's HWND, title, and process name.
+; 2. If the process is not a supported terminal, exits silently (handled in S03/S04).
+; 3. Captures text via CaptureTerminalText().
+; 4. Prompts the user via PromptUser().
+; 5. On "Yes" — saves captured text to file and shows a confirmation tooltip.
+; 6. On "No" — closes the source window if CloseOnNo is true, then returns.
+; 7. On "Cancel" — returns without further action.
+captureActiveWindow()
+{
+    activeHwnd := WinExist("A")
+    if !activeHwnd
+        return
+
+    activeTitle := WinGetTitle(activeHwnd)
+    activeProc  := WinGetProcessName(activeHwnd)
+
+    ; S01: only handle supported terminals. Browser/editor added in S03/S04.
+    if !IsSupportedTerminal(activeProc)
+    {
+        MsgBox("Unsupported source: " activeProc "`n`nOnly terminal windows are captured in this version.", "Capture Source", "Icon!")
+        return
+    }
+
+    capturedText := CaptureTerminalText(activeHwnd)
+    if (capturedText = "")
+    {
+        MsgBox("No text could be captured from:`n" activeTitle, "Capture Failed", "Icon!")
+        return
+    }
+
+    response := PromptUser(activeTitle . " (" . activeProc . ")")
+    if (response = "Cancel")
+        return
+    if (response = "No")
+    {
+        if (CloseOnNo)
+            WinClose(activeHwnd)
+        return
+    }
+
+    ; response = "Yes"
+    outFile := SaveCaptureToFile(activeTitle, capturedText)
+    ToolTip("Captured " . StrLen(capturedText) . " chars → " . outFile, 0, 0)
+    SetTimer () => ToolTip(), -3000
+}
+
+; Sweep all recognized terminal windows, capturing each with user prompting.
+; 1. Calls EnumTerminalWindows() to discover all open terminal windows.
+; 2. For each window: captures text, prompts user, and acts on response.
+; 3. If the user answers "Cancel", the sweep stops immediately.
+; 4. Empty capture results display a warning but do not stop the sweep.
 sweepAllSources()
 {
-    ; T05 will implement this.
+    windows := EnumTerminalWindows()
+    if (windows.Length = 0)
+    {
+        MsgBox("No terminal windows found.", "Sweep All Sources", "Icon!")
+        return
+    }
+
+    for win in windows
+    {
+        capturedText := CaptureTerminalText(win.hwnd)
+        if (capturedText = "")
+        {
+            MsgBox("No text could be captured from:`n" win.windowTitle, "Capture Failed", "Icon!")
+            continue
+        }
+
+        response := PromptUser(win.windowTitle . " (" . win.processName . ")")
+        if (response = "Cancel")
+            break
+        if (response = "No")
+        {
+            if (CloseOnNo)
+                WinClose(win.hwnd)
+            continue
+        }
+
+        ; response = "Yes"
+        outFile := SaveCaptureToFile(win.windowTitle, capturedText)
+        ToolTip("Captured " . StrLen(capturedText) . " chars from " . win.windowTitle . " → " . outFile, 0, 0)
+        SetTimer () => ToolTip(), -3000
+    }
+}
+
+; Helper: generate the full path to today's Obsidian daily note.
+; Combines ObsidianVaultRoot, DailyJournalsFolder, today's date formatted
+; per DailyNoteDateFormat, and DailyNoteExtension into a single path.
+; Returns the full path string.
+GetDailyNotePath()
+{
+    dateStr := FormatTime(, DailyNoteDateFormat)
+    return ObsidianVaultRoot . "\" . DailyJournalsFolder . "\" . dateStr . DailyNoteExtension
 }
 
 ; Open (or create) today's Obsidian daily note.
+; Generates the path via GetDailyNotePath() and opens it in the default editor.
+; For S01, the path is generated and displayed via ToolTip;
+; full open-with-Obsidian logic is deferred to S04.
 openDailyNote()
 {
-    ; T05 will implement this.
+    notePath := GetDailyNotePath()
+    ToolTip("Daily note path:`n" notePath, 0, 0)
+    SetTimer () => ToolTip(), -5000
 }
