@@ -21,6 +21,11 @@ VSCodeProcessList := [
     "Code.exe"
 ]
 
+; --- Chrome browser processes to enumerate for capture ---
+ChromeProcessList := [
+    "chrome.exe"
+]
+
 ; --- Obsidian vault ---
 ObsidianVaultRoot      := "N:\Dropbox\03_Obsidian\00_main"
 DailyJournalsFolder    := "05 Journal\Daily Journals"
@@ -140,6 +145,36 @@ EnumVSCodeWindows()
 {
     windows := []
     for processName in VSCodeProcessList
+    {
+        hwnds := WinGetList("ahk_exe " processName)
+        for hwnd in hwnds
+        {
+            title := WinGetTitle(hwnd)
+            if (title != "")
+            {
+                windows.Push({
+                    hwnd: hwnd,
+                    processName: processName,
+                    windowTitle: title
+                })
+            }
+        }
+    }
+    return windows
+}
+
+; ============================================================================
+; CHROME WINDOW ENUMERATION
+; ============================================================================
+
+; Enumerate all open Chrome browser windows across the configured process types.
+; Iterates ChromeProcessList, collects matching HWNDs via WinGetList,
+; filters out windows with empty titles, and returns an array of objects
+; with hwnd, processName, and windowTitle for each valid window.
+EnumChromeWindows()
+{
+    windows := []
+    for processName in ChromeProcessList
     {
         hwnds := WinGetList("ahk_exe " processName)
         for hwnd in hwnds
@@ -338,6 +373,21 @@ IsSupportedTerminal(procName)
 IsSupportedVSCode(procName)
 {
     for proc in VSCodeProcessList
+    {
+        if (procName = proc)
+            return true
+    }
+    return false
+}
+
+; Helper: check if a process name is in the recognized Chrome browser list.
+; Parameters:
+;     procName — process name string (e.g. "chrome.exe")
+; Returns:
+;     true if procName is found in ChromeProcessList, false otherwise.
+IsChromeBrowser(procName)
+{
+    for proc in ChromeProcessList
     {
         if (procName = proc)
             return true

@@ -1,0 +1,1 @@
+{"status":"blocked","exitCode":10,"duration":188436,"cost":{"total":0,"input_tokens":39598,"output_tokens":5351,"cache_read_tokens":66304,"cache_write_tokens":0},"toolCalls":4,"events":3969}
