@@ -31,6 +31,7 @@ ObsidianVaultRoot      := "N:\Dropbox\03_Obsidian\00_main"
 DailyJournalsFolder    := "05 Journal\Daily Journals"
 DailyNoteDateFormat    := "yyyy-MM-dd"
 DailyNoteExtension     := ".md"
+ObsidianVaultName      := "00_main"
 
 ; --- Capture timing (milliseconds) ---
 CaptureDelayMs         := 300   ; delay after focusing a window before keystrokes
@@ -513,6 +514,38 @@ SaveCaptureToFile(title, text)
     return outFile
 }
 
+; ============================================================================
+; SOURCE TITLE SANITIZATION
+; ============================================================================
+
+; Sanitize a source name for safe display in an Obsidian wikilink.
+; Strips trailing process-name annotations (e.g. " (Code.exe)"),
+; removes the " - Visual Studio Code" suffix, and trims whitespace.
+; Parameters:
+;     title — raw source title string (e.g. "MyProject - Visual Studio Code")
+; Returns:
+;     Clean title string suitable for use in [[wikilink]] markup.
+GetSafeSourceTitle(title)
+{
+    ; Strip " - Visual Studio Code" suffix
+    suffix := " - Visual Studio Code"
+    if (SubStr(title, -StrLen(suffix) + 1) = suffix)
+        title := SubStr(title, 1, StrLen(title) - StrLen(suffix))
+
+    ; Strip trailing process annotations like " (Code.exe)"
+    title := RegExReplace(title, " \([^)]+\.exe\)$")
+
+    ; Limit length for wikilink readability
+    if (StrLen(title) > 60)
+        title := SubStr(title, 1, 57) . "..."
+
+    return Trim(title)
+}
+
+; ============================================================================
+; CAPTURE HANDLERS
+; ============================================================================
+
 ; Capture and save the currently active terminal window.
 ; 1. Retrieves the active window's HWND, title, and process name.
 ; 2. If the process is not a supported terminal, exits silently (handled in S03/S04).
@@ -757,6 +790,93 @@ GetDailyNotePath()
     dateStr := FormatTime(, DailyNoteDateFormat)
     return ObsidianVaultRoot . "\" . DailyJournalsFolder . "\" . dateStr . DailyNoteExtension
 }
+
+; ============================================================================
+; OBSIDIAN DAILY NOTE APPEND
+; ============================================================================
+
+; Append captured context to today's Obsidian daily note.
+; Builds a formatted markdown block with source-type-specific formatting
+; and appends it to the daily note file. Creates the daily note directory
+; if it does not exist.
+; Parameters:
+;     sourceType   — one of "Terminal", "VS Code", or "Chrome"
+;     sourceTitle  — display title for the source (used in wikilink)
+;     capturedText — the raw captured text content
+;     url          — optional URL string (used for Chrome sources)
+AppendToDailyNote(sourceType, sourceTitle, capturedText, url := "")
+{
+    ; Build the H3 timestamp header
+    timestamp := FormatTime(, "HH:mm:ss")
+    notePath := GetDailyNotePath()
+
+    ; Ensure the daily note directory exists
+    SplitPath(notePath, , &noteDir)
+    if !DirExist(noteDir)
+        DirCreate(noteDir)
+
+    ; Build the content block with source-type-specific formatting
+    content := "`n`n### [[Context]] captured at " . timestamp . "`n`n"
+    safeTitle := GetSafeSourceTitle(sourceTitle)
+
+    if (sourceType = "Terminal")
+    {
+        ; Terminal: show shell type and session title
+        content .= "**Terminal:** [[" . safeTitle . "]]"
+        content .= "`n**Type:** " . sourceType
+
+        ; Detect shell flavor from title
+        shellHint := "terminal"
+        if InStr(sourceTitle, "PowerShell") || InStr(sourceTitle, "pwsh")
+            shellHint := "PowerShell"
+        else if InStr(sourceTitle, "cmd")
+            shellHint := "Command Prompt"
+        else if InStr(sourceTitle, "wsl") || InStr(sourceTitle, "WSL")
+            shellHint := "WSL"
+        content .= "`n**Shell:** " . shellHint
+    }
+    else if (sourceType = "VS Code")
+    {
+        ; VS Code: show workspace and editor info
+        ws := GetVSCodeWorkspace(sourceTitle)
+        content .= "**Editor:** [[" . safeTitle . "]]"
+        content .= "`n**Type:** " . sourceType
+        if (ws.activeEditor != "")
+            content .= "`n**File:** ``" . ws.activeEditor . "``"
+        if (ws.workspace != "")
+            content .= "`n**Workspace:** " . ws.workspace
+    }
+    else if (sourceType = "Chrome")
+    {
+        ; Chrome: show page title and URL prominently
+        content .= "**Browser:** [[" . safeTitle . "]]"
+        content .= "`n**Type:** " . sourceType
+        if (url != "")
+            content .= "`n**URL:** " . url
+    }
+    else
+    {
+        ; Fallback for any unexpected source type
+        content .= "**Source:** [[" . safeTitle . "]] (" . sourceType . ")"
+    }
+
+    ; Collapsible details block with raw captured text
+    content .= "`n`n<details>`n<summary>Raw Capture</summary>`n`n```" . "`n"
+
+    ; Truncate text to MaxCaptureLength
+    displayText := SubStr(capturedText, 1, MaxCaptureLength)
+    if (StrLen(capturedText) > MaxCaptureLength)
+        displayText .= "`n`n*[capture truncated at " . MaxCaptureLength . " characters]*"
+
+    content .= displayText . "`n```" . "`n</details>"
+
+    ; Append to daily note with UTF-8-RAW encoding (no BOM)
+    FileAppend(content, notePath, "UTF-8-RAW")
+}
+
+; ============================================================================
+; HOTKEY HANDLERS
+; ============================================================================
 
 ; Open (or create) today's Obsidian daily note.
 ; Generates the path via GetDailyNotePath() and opens it in the default editor.

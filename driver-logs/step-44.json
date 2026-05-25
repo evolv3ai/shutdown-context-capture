@@ -1,0 +1,1 @@
+{"status":"success","exitCode":0,"duration":106401,"cost":{"total":0,"input_tokens":88697,"output_tokens":1524,"cache_read_tokens":0,"cache_write_tokens":0},"toolCalls":6,"events":609}
