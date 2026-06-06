@@ -8,8 +8,13 @@
 ; CONFIG — Adjust these values to match your environment
 ; ============================================================================
 
+; NOTE: every config value below is declared `global` so it becomes a
+; super-global — visible inside all functions. A plain top-level assignment
+; in AHK v2 is an ordinary global that functions cannot read without a
+; declaration, which would throw "variable has not been assigned a value".
+
 ; --- Terminal processes to enumerate for capture ---
-TerminalProcessList := [
+global TerminalProcessList := [
     "WindowsTerminal.exe",
     "powershell.exe",
     "pwsh.exe",
@@ -17,39 +22,39 @@ TerminalProcessList := [
 ]
 
 ; --- VS Code processes to enumerate for capture ---
-VSCodeProcessList := [
+global VSCodeProcessList := [
     "Code.exe"
 ]
 
 ; --- Chrome browser processes to enumerate for capture ---
-ChromeProcessList := [
+global ChromeProcessList := [
     "chrome.exe"
 ]
 
 ; --- Obsidian vault ---
-ObsidianVaultRoot      := "N:\Dropbox\03_Obsidian\00_main"
-DailyJournalsFolder    := "05 Journal\Daily Journals"
-DailyNoteDateFormat    := "yyyy-MM-dd"
-DailyNoteExtension     := ".md"
-ObsidianVaultName      := "00_main"
+global ObsidianVaultRoot      := "N:\Dropbox\03_Obsidian\00_main"
+global DailyJournalsFolder    := "05 Journal\Daily Journals"
+global DailyNoteDateFormat    := "yyyy-MM-dd"
+global DailyNoteExtension     := ".md"
+global ObsidianVaultName      := "00_main"
 
 ; --- Capture timing (milliseconds) ---
-CaptureDelayMs         := 300   ; delay after focusing a window before keystrokes
-CapturePostSelectDelayMs := 200 ; delay after Ctrl+A (select all) before Ctrl+C
-CapturePostCopyDelayMs := 200   ; delay after Ctrl+C before reading clipboard
-CaptureRetryCount      := 2     ; retries if clipboard is empty after copy
+global CaptureDelayMs         := 300   ; delay after focusing a window before keystrokes
+global CapturePostSelectDelayMs := 200 ; delay after Ctrl+A (select all) before Ctrl+C
+global CapturePostCopyDelayMs := 200   ; delay after Ctrl+C before reading clipboard
+global CaptureRetryCount      := 2     ; retries if clipboard is empty after copy
 
 ; --- Max raw capture length for note output ---
-MaxCaptureLength       := 8000
+global MaxCaptureLength       := 8000
 
 ; --- Behavior ---
-CloseOnNo              := true  ; whether "No" in prompt closes the source
-ChromeTabOnly          := true  ; "Yes"/"No" for Chrome closes tab (not window)
+global CloseOnNo              := true  ; whether "No" in prompt closes the source
+global ChromeTabOnly          := true  ; "Yes"/"No" for Chrome closes tab (not window)
 
 ; --- Debug / dry-run ---
-DryRunMode             := false                    ; skip close/skip write when true
-ErrorLogEnabled        := true                     ; enable structured error logging
-ErrorLogPath           := EnvGet("LOCALAPPDATA") . "\shutdown-context-capture\error.log"
+global DryRunMode             := false                    ; skip close/skip write when true
+global ErrorLogEnabled        := true                     ; enable structured error logging
+global ErrorLogPath           := EnvGet("LOCALAPPDATA") . "\shutdown-context-capture\error.log"
 
 ; ============================================================================
 ; HOTKEY REGISTRATIONS
@@ -106,8 +111,10 @@ RestoreClipboard(savedClipboard)
 ;     One of "Yes", "No", or "Cancel" as a string.
 PromptUser(sourceTitle, bodyText := "Capture context from this source?")
 {
+    ; MsgBox in AHK v2 returns the button name as a plain string
+    ; ("Yes" / "No" / "Cancel") — not an object, so do NOT use .Name.
     result := MsgBox(bodyText, "Capture Source: " sourceTitle, "YNC")
-    return result.Name
+    return result
 }
 
 ; ============================================================================
@@ -579,7 +586,7 @@ IsChromeBrowser(procName)
 SaveCaptureToFile(title, text)
 {
     timestamp := FormatTime(, "yyyy-MM-dd_HH-mm-ss")
-    safeName := RegExReplace(title, "[\\/:*?""<>|]", "_")
+    safeName := RegExReplace(title, "[\\/:*?`"<>|]", "_")
     outDir := A_ScriptDir . "\captures"
     if !DirExist(outDir)
         DirCreate(outDir)
@@ -829,6 +836,10 @@ sweepAllSources()
 
     chromeWindows := EnumChromeWindows()
 
+    ; Initialize so the post-loop Cancel check is safe even when the
+    ; terminal/VS Code loop never runs (e.g. only Chrome windows are open).
+    response := ""
+
     if (windows.Length = 0) and (chromeWindows.Length = 0)
     {
         LogError("sweepAllSources: no terminal, VS Code, or Chrome windows found")
@@ -977,6 +988,10 @@ AppendToDailyNote(sourceType, sourceTitle, capturedText, url := "")
     if !DirExist(noteDir)
         DirCreate(noteDir)
 
+    ; Literal ``` Markdown code fence. Built from Chr(96) to avoid AHK v2
+    ; backtick-escape pitfalls (a raw ```" sequence escapes the closing quote).
+    fence := Chr(96) . Chr(96) . Chr(96)
+
     ; Build the content block with source-type-specific formatting
     content := "`n`n### [[Context]] captured at " . timestamp . "`n`n"
     safeTitle := GetSafeSourceTitle(sourceTitle)
@@ -1023,14 +1038,14 @@ AppendToDailyNote(sourceType, sourceTitle, capturedText, url := "")
     }
 
     ; Collapsible details block with raw captured text
-    content .= "`n`n<details>`n<summary>Raw Capture</summary>`n`n```" . "`n"
+    content .= "`n`n<details>`n<summary>Raw Capture</summary>`n`n" . fence . "`n"
 
     ; Truncate text to MaxCaptureLength
     displayText := SubStr(capturedText, 1, MaxCaptureLength)
     if (StrLen(capturedText) > MaxCaptureLength)
         displayText .= "`n`n*[capture truncated at " . MaxCaptureLength . " characters]*"
 
-    content .= displayText . "`n```" . "`n</details>"
+    content .= displayText . "`n" . fence . "`n</details>"
 
     ; Append to daily note with UTF-8-RAW encoding (no BOM)
     try
@@ -1084,10 +1099,6 @@ OpenDailyNoteInObsidian()
 
 ; Open (or create) today's Obsidian daily note in Obsidian via obsidian://
 ; URI scheme, or falls back to a ToolTip if Obsidian is not installed.
-openDailyNote()
-{
-    OpenDailyNoteInObsidian()
-}ToolTip if Obsidian is not installed.
 openDailyNote()
 {
     OpenDailyNoteInObsidian()
